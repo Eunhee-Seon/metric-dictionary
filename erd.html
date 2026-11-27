@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>상담 만족도 ERD</title>
+<style>
+  :root { --bg:#fff; --fg:#1d1d1f; --muted:#666; --line:#ddd; --card:#f7f7f8; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#161618; --fg:#eee; --muted:#aaa; --line:#333; --card:#1f1f22; } }
+  body { margin:0; padding:24px 16px; background:var(--bg); color:var(--fg); font-family:"Malgun Gothic","Apple SD Gothic Neo",sans-serif; line-height:1.6; }
+  main { max-width:960px; margin:0 auto; }
+  h1 { font-size:1.4rem; margin:0 0 4px; } h2 { font-size:1.1rem; margin-top:32px; }
+  .muted { color:var(--muted); font-size:.9rem; }
+  .diagram { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:16px; overflow-x:auto; }
+  table { border-collapse:collapse; width:100%; font-size:.92rem; }
+  th, td { border-bottom:1px solid var(--line); padding:8px 6px; text-align:left; vertical-align:top; }
+  th { color:var(--muted); font-weight:600; }
+  code { font-size:.88em; }
+</style>
+</head>
+<body>
+<main>
+<h1>상담 만족도 ERD</h1>
+<p class="muted">상담 만족도를 계산할 때 쓰는 테이블 넷. 컬럼은 키와 상담 만족도에 쓰는 것만 넣었다. 선은 이름이 아니라 데이터 조회로 값이 이어지는 것을 확인한 것만 그었다.</p>
+
+<div class="diagram">
+<pre class="mermaid">
+erDiagram
+  customers ||--o{ support_tickets : "customer_id"
+  agents ||--o{ support_tickets : "agent_id"
+  support_tickets ||--o| csat_survey : "ticket_id"
+  customers ||--o{ csat_survey : "customer_id"
+
+  customers {
+    VARCHAR customer_id PK
+    DATE signup_date
+    DATE churn_date
+  }
+  agents {
+    VARCHAR agent_id PK
+    VARCHAR team
+    BOOLEAN is_resigned
+  }
+  support_tickets {
+    VARCHAR ticket_id PK
+    VARCHAR customer_id FK
+    VARCHAR agent_id FK
+    DATE created_date
+    VARCHAR status
+  }
+  csat_survey {
+    VARCHAR survey_id PK
+    VARCHAR ticket_id FK
+    VARCHAR customer_id FK
+    DATE survey_date
+    INTEGER csat
+  }
+</pre>
+</div>
+
+<h2>테이블마다 한 행이 뜻하는 것</h2>
+<table>
+  <tr><th>테이블</th><th>한 행</th><th>행 수</th><th>확인한 사실</th></tr>
+  <tr><td><code>customers</code></td><td>고객 1명</td><td>50,000</td><td>customer_id 중복 · 빈 값 없음</td></tr>
+  <tr><td><code>agents</code></td><td>상담원 1명</td><td>120</td><td>agent_id 중복 없음. 퇴사(is_resigned = TRUE) 13명</td></tr>
+  <tr><td><code>support_tickets</code></td><td>문의 1건</td><td>32,789</td><td>ticket_id 중복 없음. 문의를 남긴 고객 23,398명. 120명 상담원 전원이 문의를 처리했다</td></tr>
+  <tr><td><code>csat_survey</code></td><td>설문 응답 1건</td><td>9,687</td><td>ticket_id 중복 없음(문의 1건에 설문 최대 1건). csat 빈 값 없음</td></tr>
+</table>
+
+<h2>선마다 확인한 방법</h2>
+<table>
+  <tr><th>선</th><th>관계</th><th>확인한 방법 (DuckDB 조회)</th></tr>
+  <tr><td>support_tickets.ticket_id — csat_survey.ticket_id</td><td>1 : 0..1</td><td>설문 9,687건을 문의 테이블에 대조해 못 찾은 건 0건. 설문 쪽 ticket_id가 9,687개 모두 달라서 문의 1건에 설문은 최대 1건</td></tr>
+  <tr><td>customers.customer_id — support_tickets.customer_id</td><td>1 : 0..N</td><td>문의 32,789건을 고객 테이블에 대조해 못 찾은 건 0건</td></tr>
+  <tr><td>agents.agent_id — support_tickets.agent_id</td><td>1 : 0..N</td><td>문의 32,789건을 상담원 테이블에 대조해 못 찾은 건 0건. agent_id가 빈 문의도 0건</td></tr>
+  <tr><td>customers.customer_id — csat_survey.customer_id</td><td>1 : 0..N</td><td>설문 9,687건을 고객 테이블에 대조해 못 찾은 건 0건. 설문의 customer_id는 연결된 문의의 customer_id와 9,687건 모두 같다 — 문의를 거치는 길과 같은 고객에 닿는 중복 경로</td></tr>
+</table>
+<p class="muted">설문(csat_survey)에는 agent_id가 없다. 설문과 상담원은 문의(support_tickets)를 거쳐서만 이어진다.</p>
+</main>
+<script type="module">
+  import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.esm.min.mjs";
+  const dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+  mermaid.initialize({ startOnLoad: true, theme: dark ? "dark" : "default" });
+</script>
+</body>
+</html>
